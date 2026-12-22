@@ -1,4 +1,7 @@
-target: up-d-build
+tidy:
+	go vet ./...
+	go fmt ./...
+	go mod tidy
 
 up-d:
 	docker compose up -d
@@ -8,3 +11,21 @@ up-d-build:
 
 down:
 	docker compose down
+
+run:
+	go run .
+
+lint:
+	golangci-lint run
+
+build-api:
+	go build -o api ./
+
+build-api-prod:
+	go build -tags prod -o api ./
+
+build-ui:
+	npm run build-prod
+
+deadcode:
+	deadcode -filter="'$(go list ./... | grep -v "sdk" | tr '\n' '|')'" ./..

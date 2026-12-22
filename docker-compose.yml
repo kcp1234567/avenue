@@ -1,27 +1,68 @@
+# Local development stack. Do not deploy this file as-is: it sets dev-only
+# settings (APP_ENV=dev, default credentials, open registration).
+#
+# `docker compose up` also loads docker-compose.override.yml, which mounts the
+# source tree for hot reload. To run the production-style image instead:
+#   DOCKERFILE=Dockerfile BACKEND_TARGET=final docker compose -f docker-compose.yml up -d --build
 services:
   backend:
+    # Dockerfile.local has the live-dev stage (air hot reload).
     build:
+      context: ./
+      dockerfile: "${DOCKERFILE:-Dockerfile.local}"
       target: "${BACKEND_TARGET:-live-dev}"
-      context: ./backend
-      dockerfile: Dockerfile
+    # The image name matches the one the release workflow publishes to, so
+    # `docker compose push` sends it there. This pushes to :latest, which is
+    # the tag release users pull. Override the whole name with BACKEND_IMAGE.
+    image: "${BACKEND_IMAGE:-ghcr.io/binary141/avenue:latest}"
+
     volumes:
-      - ./backend:/app:rw 
+      - ./uploads:/avenue/uploads
     ports:
       - "8080:8080"
     depends_on:
       - postgres
     environment:
+      # 20GiB
+      MAX_FILE_BYTE_SIZE: "21474836480"
+      PUID: "1000"
+      PGID: "1000"
+
+      ENABLE_FOLDER_SHARING: "true"
+      ENABLE_FILE_SHARING: "true"
+      UPLOAD_DIR: "/avenue/uploads"
+      REGISTRATION_ENABLED: "true"
+      APP_ENV: "dev"
       DB_HOST: postgres
       DB_USER: user
       DB_PASSWORD: secret
       DB_DATABASE: avenue
 
+      ROOT_USER_EMAIL: admin@example.com
+      ROOT_USER_PASSWORD: password
+
+      # emails
+      SES_FROM: ${SES_FROM:-}
+      AWS_REGION: ${AWS_REGION:-}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY:  ${AWS_SECRET_ACCESS_KEY:-}
+      GLOBAL_EMAIL_TO:  ${GLOBAL_EMAIL_TO:-}
+
+      # The Vite dev server (npm run dev) runs on :5173 and calls this API,
+      # so it must be allowed. Override to match your frontend origin.
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:5173}
+      PUBLIC_BASE_URL:  ${PUBLIC_BASE_URL:-}
+
   postgres:
     image: postgres:16.3
+    # Bind mount, so data is at ./db-data/data on the host. The path is the
+    # parent of PGDATA, which is what existing dev databases were created with;
+    # changing it would make them look empty.
+    volumes:
+      - ./db-data:/var/lib/postgresql
     environment:
       POSTGRES_PASSWORD: secret
       POSTGRES_USER: user
       POSTGRES_DB: avenue
     ports:
-      - "5432:5432"
-   
+      - "127.0.0.1:5432:5432"
